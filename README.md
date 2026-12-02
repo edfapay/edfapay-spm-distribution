@@ -1,7 +1,7 @@
 # EdfaPay Payment Gateway iOS SDK — Swift Package Manager distribution
 
 [![Swift Package Manager](https://img.shields.io/badge/SPM-compatible-orange?logo=swift)](#1-installation)
-[![iOS](https://img.shields.io/badge/iOS-13.0%2B-lightgrey?logo=apple)](#compatibility-matrix)
+[![iOS](https://img.shields.io/badge/iOS-14.0%2B-lightgrey?logo=apple)](#compatibility-matrix)
 [![Swift](https://img.shields.io/badge/Swift-5.9%2B-orange?logo=swift)](#compatibility-matrix)
 [![Xcode](https://img.shields.io/badge/Xcode-15%2B-blue?logo=xcode)](#compatibility-matrix)
 [![License](https://img.shields.io/badge/License-Apache_2.0-lightgrey.svg)](https://www.apache.org/licenses/LICENSE-2.0)
@@ -21,6 +21,7 @@ This repository is the **Swift Package Manager distribution** for the EdfaPay Pa
 5. [Installation](#1-installation)
 6. [Initialise once](#2-initialise-once)
 7. [Bundled card checkout](#3-bundled-card-checkout)
+   - [Results](#31-results) · [Closing the screen](#32-closing-the-screen) · [Cancel](#33-cancel) · [Optional settings](#34-optional-settings) · [Result URLs](#35-result-urls) · [Order id](#36-order-id) · [Pending payment](#37-pending-payment-after-the-app-was-closed)
 8. [Apple Pay](#4-apple-pay)
 9. [Direct sale (headless)](#5-direct-sale-headless)
 10. [Post-sale operations](#6-post-sale-operations)
@@ -38,7 +39,7 @@ This repository is the **Swift Package Manager distribution** for the EdfaPay Pa
 ## Highlights
 
 - **Prebuilt XCFramework.** Two slices — `ios-arm64` (device) and `ios-arm64-simulator` (Apple Silicon simulator). Nothing to compile locally.
-- **Drop-in checkout UI.** A themeable card-input flow (three pre-built designs, English / Arabic) with built-in 3-D Secure 2 WebView handling. Presented as a full-screen `UIViewController`.
+- **Drop-in checkout UI.** A themeable card-input flow (three pre-built designs, English / Arabic) with built-in 3-D Secure 2 WebView handling. Presented as a full-screen `UIViewController`; you close it in `onDismiss`.
 - **Headless mode.** Bypass the bundled UI when you already have a checkout — go straight to `EdfaPgSdk.shared.sale(...)` with your own card capture.
 - **Apple Pay, natively.** Wired to `PKPaymentAuthorizationViewController` via `EdfaApplePaySheet`; you bring the merchant ID, the SDK drives the sheet and the decrypted-payload sale.
 - **Full lifecycle.** Authorise, capture, refund, void, and recurring / MIT charges through one `async`-friendly Swift API.
@@ -53,7 +54,7 @@ This repository is the **Swift Package Manager distribution** for the EdfaPay Pa
 
 | Component | Minimum | Verified |
 |---|---|---|
-| iOS deployment target | **13.0** | 17.x |
+| iOS deployment target | **14.0** | 17.x |
 | Swift | **5.9** | 5.10 |
 | Xcode | **15.0** | 15.4+ |
 | Swift tools (`Package.swift`) | **5.9** | — |
@@ -75,7 +76,7 @@ In Xcode: **File → Add Packages…**
 https://github.com/edfapay/edfapay-spm-distribution.git
 ```
 
-Pin to an exact version (recommended) — e.g. `Exact: 1.0.0-beta.1`. See [§1 Installation](#1-installation) for `Package.swift` and debug-variant pinning.
+Pin to an exact version (recommended) — e.g. `Exact: 1.0.0-beta.4`. See [§1 Installation](#1-installation) for `Package.swift` and debug-variant pinning.
 
 ### 2. Initialise
 
@@ -115,7 +116,8 @@ The entire public API is reached through `EdfaPgSdk.shared` and the `CardPay` bu
 | Group | Entry point |
 |---|---|
 | Lifecycle | `EdfaPgSdk.shared.initialize(apiKey:baseUrl:)` · `EdfaPgSdk.shared.reinitialize(apiKey:baseUrl:)` · `EdfaPgSdk.shared.enableLogs` |
-| Bundled card-pay UI | `EdfaPgSdk.shared.CardPay()` builder + `EdfaPayUi().create(onDismiss:)` |
+| Bundled card-pay UI | `EdfaPgSdk.shared.CardPay()` builder + `EdfaPayUi().create(onDismiss:)` · optional `setResultAnimation(enabled:)`, `setAutoClose(enabled:)` |
+| Pending payment | `EdfaPgSdk.shared.checkPendingPayment(onSuccess:onFailure:onNone:)` — call once at app start (§3.7) |
 | Direct sale | `EdfaPgSdk.shared.sale(request:)` |
 | Apple Pay | `EdfaPgSdk.shared.applePay(request:)` + `EdfaApplePaySheet().present(…)` |
 | Post-sale operations | `EdfaPgSdk.shared.void(transactionId:)` · `capture(transactionId:amount:)` · `refund(transactionId:amount:)` · `recurring(recurringRequest:)` |
@@ -140,8 +142,8 @@ Every version is published as **two annotated tags**:
 
 | Tag | Symbols | When to use |
 |---|---|---|
-| `<version>` (e.g. `1.0.0-beta.1`) | dSYMs stripped | Production builds. Smaller binary, no symbolication of crashes inside the SDK. |
-| `debug-<version>` (e.g. `debug-1.0.0-beta.1`) | Full dSYMs | Active development / local debugging. Larger binary, symbolicates into SDK frames. |
+| `<version>` (e.g. `1.0.0-beta.4`) | dSYMs stripped | Production builds. Smaller binary, no symbolication of crashes inside the SDK. |
+| `debug-<version>` (e.g. `debug-1.0.0-beta.4`) | Full dSYMs | Active development / local debugging. Larger binary, symbolicates into SDK frames. |
 
 Pick the variant per build configuration — most teams pin to the release tag and lean on Apple's crash reports + the gateway dashboard for production incidents.
 
@@ -153,7 +155,7 @@ Pick the variant per build configuration — most teams pin to the release tag a
 https://github.com/edfapay/edfapay-spm-distribution.git
 ```
 
-Choose **Exact Version** and enter the tag (e.g. `1.0.0-beta.1`). Add the **`edfapay_pg_sdk`** product to your app target.
+Choose **Exact Version** and enter the tag (e.g. `1.0.0-beta.4`). Add the **`edfapay_pg_sdk`** product to your app target.
 
 ### 1.2 Adding via `Package.swift`
 
@@ -163,11 +165,11 @@ import PackageDescription
 
 let package = Package(
     name: "YourApp",
-    platforms: [.iOS(.v13)],
+    platforms: [.iOS(.v14)],
     dependencies: [
         .package(
             url: "https://github.com/edfapay/edfapay-spm-distribution.git",
-            exact: "1.0.0-beta.1"           // or "debug-1.0.0-beta.1" for symbols
+            exact: "1.0.0-beta.4"           // or "debug-1.0.0-beta.4" for symbols
         )
     ],
     targets: [
@@ -222,56 +224,175 @@ Any later call without a successful `initialize` throws `EdfaPgSdkIsNotInitializ
 
 ## 3. Bundled card checkout
 
-The bundled UI is presented as a full-screen `UIViewController` produced by `EdfaPayUi().create(onDismiss:)`. Build a `CardPay` request via the fluent builder, attach success / failure callbacks, then present the view controller from your app.
+`EdfaPayUi().create(onDismiss:)` returns a `UIViewController` with the whole checkout (card form, 3-D Secure,
+result). Build a new `CardPay` for every checkout, right before `create` (the controller shows the `CardPay` built
+last). **You close the controller in `onDismiss`.**
 
 ```swift
 import edfapay_pg_sdk
 import UIKit
 
-func presentCheckout(from rootVC: UIViewController) {
-    let order = EdfaPgSaleOrder(
-        id:          UUID().uuidString,
-        amount:      1.00,
-        currency:    "SAR",
-        description: "Sample order"
-    )
-    let payer = EdfaPgPayer(
-        firstName: "First",
-        lastName:  "Last",
-        address:   "Street 1",
-        country:   "SA",
-        city:      "Riyadh",
-        zip:       "12345",
-        email:     "customer@example.com",
-        phone:     "+966500000000",
-        ip:        "203.0.113.10",
-        options:   nil
-    )
+final class CheckoutViewController: UIViewController {
+    private var result: Any?          // the record or message from the result callback
+    private var paid = false
 
-    let cardPay = EdfaPgSdk.shared.CardPay()
-    _ = cardPay.setOrder(order: order)
-    _ = cardPay.setPayer(payer: payer)
-    _ = cardPay.setDesignType(designType: EdfaPayDesignType.one)   // .one | .two | .three
-    _ = cardPay.setLanguage(language: EdfaPayLanguage.en)           // .en | .ar
-    _ = cardPay.setAuth(auth: false)                                // true = pre-auth (capture later)
-    _ = cardPay.setResultUrls(
-        successUrl: "https://edfapay.com/process-completed",
-        failureUrl: "https://edfapay.com/process-failed"
-    )
-    _ = cardPay.onTransactionSuccess(callback: { result in
-        print("OK: \(String(describing: result))")
-    })
-    _ = cardPay.onTransactionFailure(callback: { error in
-        print("FAIL: \(error ?? "unknown")")
-    })
+    func startCheckout(order: EdfaPgSaleOrder, payer: EdfaPgPayer) {
+        result = nil; paid = false
 
-    let checkoutVC = EdfaPayUi().create(onDismiss: {
-        rootVC.dismiss(animated: true)
-    })
-    checkoutVC.modalPresentationStyle = .fullScreen
-    rootVC.present(checkoutVC, animated: true)
+        let cardPay = EdfaPgSdk.shared.CardPay()
+        _ = cardPay.setOrder(order: order)                 // order.id = your order id, see §3.6
+        _ = cardPay.setPayer(payer: payer)
+        _ = cardPay.setDesignType(designType: EdfaPayDesignType.one)   // .one | .two | .three
+        _ = cardPay.setLanguage(language: EdfaPayLanguage.en)           // .en | .ar
+        _ = cardPay.setAuth(auth: false)                                // true = pre-auth (capture later)
+        _ = cardPay.onTransactionSuccess(callback: { [weak self] value in
+            let record = value as? [String: Any]
+            self?.paid = (record?["paymentStatus"] as? String) == "APPROVED"
+            self?.result = value
+        })
+        _ = cardPay.onTransactionFailure(callback: { [weak self] value in
+            self?.result = value              // declined record, or "Payment result unknown: …"
+        })
+
+        let checkout = EdfaPayUi().create(onDismiss: { [weak self] in
+            guard let self else { return }
+            self.dismiss(animated: true) { self.showOutcome() }   // you close the SDK screen
+        })
+        checkout.modalPresentationStyle = .fullScreen
+        present(checkout, animated: true)
+    }
+
+    private func showOutcome() {
+        if paid {
+            // Paid. Send transactionId / your order id to your server; ship after it confirms.
+        } else if result == nil {
+            // Cancelled (✕ / swipe / back): not paid in this checkout.
+        } else {
+            // Declined, or not confirmed ("Payment result unknown"): check on your server before a new payment.
+        }
+    }
 }
 ```
+
+**SwiftUI**
+
+```swift
+import SwiftUI
+import edfapay_pg_sdk
+
+struct EdfaCheckoutView: UIViewControllerRepresentable {
+    let order: EdfaPgSaleOrder
+    let payer: EdfaPgPayer
+    let onResult: (_ paid: Bool, _ value: Any?) -> Void
+    let onDismiss: () -> Void
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let cardPay = EdfaPgSdk.shared.CardPay()           // new per checkout, built right before create
+        _ = cardPay.setOrder(order: order)
+        _ = cardPay.setPayer(payer: payer)
+        _ = cardPay.onTransactionSuccess(callback: { value in
+            onResult(((value as? [String: Any])?["paymentStatus"] as? String) == "APPROVED", value)
+        })
+        _ = cardPay.onTransactionFailure(callback: { value in onResult(false, value) })
+        return EdfaPayUi().create(onDismiss: onDismiss)
+    }
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+}
+
+// In your view:
+//   .fullScreenCover(isPresented: $showCheckout) {
+//       EdfaCheckoutView(order: order, payer: payer,
+//                        onResult: { paid = $0; result = $1 },
+//                        onDismiss: { showCheckout = false })     // you close the screen here
+//           .ignoresSafeArea()
+//   }
+```
+
+### 3.1 Results
+
+One checkout gives **at most one** result callback, then `onDismiss` once. Callbacks arrive on the main thread.
+
+| What happened | Callbacks | Means |
+|---|---|---|
+| Approved | `onTransactionSuccess(record)` → `onDismiss` | Paid (`paymentStatus == "APPROVED"`). Confirm on your server before you ship. |
+| Declined (issuer, failed 3-D Secure) | `onTransactionFailure(record)` → `onDismiss` | Not paid. `paymentStatus` `DECLINED` (or `FAILED`, `REJECTED`, …), `reason` says why. |
+| Result not confirmed | `onTransactionFailure(value)` → `onDismiss` | **Unknown, may still be paid.** The record with a `message` key, or a `String`, starting with `Payment result unknown` / `Payment status unknown`. Check on your server before charging again. |
+| Rejected before 3-D Secure (bad data, order id refused, offline) | `onTransactionFailure(String)` → `onDismiss` | Not paid. |
+| Cancelled (✕, swipe-down, closing the 3-DS page) | `onDismiss` only | Not paid in this checkout. |
+
+The SDK never calls both callbacks, never calls one twice, and never returns to the card form or sends a second
+sale after a result.
+
+**The record** is a plain `[String: Any]` (`NSDictionary` of `String`, `NSNumber`, `NSNull`), so
+`(value as? [String: Any])?["paymentStatus"] as? String` works (1.0.0-beta.3 passed Kotlin `JsonElement` values, so
+`as? String` was always `nil`). Keys: `transactionId`, `orderId` (your order id), `amount` (number), `currency`,
+`paymentStatus`, `transactionStatus`, `status` (`ACTIVE` / `PAID` / `FAILED` / `CANCELLED`, informational),
+`reason` (decline reason), `rrn`, and `message` on a not-confirmed failure. Any value can be `NSNull`; new keys may be added.
+
+**The status rule.** `paymentStatus` is the outcome: `APPROVED` = paid; `DECLINED` / `FAILED` / `REJECTED` /
+`CANCELLED` / … = declined; `REDIRECT`, `PENDING` or no value = not settled. **Do not use `transactionStatus`**: it
+is `SUCCESS` also for declined payments and for payments still in 3-D Secure. `paymentStatus` settles 0–1 s after
+3-D Secure; the SDK waits for it and reports "Payment result unknown" if it does not settle.
+
+**Confirm on your server** before you ship: the EdfaPay webhook for the order (its `status` `Approved` / `Declined`
+is final), or a status lookup by order id from your server (one identifier per call; read `paymentStatus`).
+
+### 3.2 Closing the screen
+
+You close the SDK controller in `onDismiss` (UIKit `dismiss(animated:)`, SwiftUI: set the `isPresented` state to
+`false`). `onDismiss` fires once: after the result (and the optional animation) or after a cancel. Until you close it
+the SDK shows a final "Payment successful" / "Payment failed" / "Payment status could not be confirmed" screen.
+Prefer `.fullScreen` / `.fullScreenCover`; with a page sheet a swipe-down is a cancel.
+
+### 3.3 Cancel
+
+The card sheet and the 3-D Secure page have a close (✕) button. Closing, or a swipe-down on a page sheet, gives no
+result callback, only `onDismiss`: not paid in this checkout. If the customer closed 3-D Secure right after
+submitting, check the order on your server before a new payment (with a new order id).
+
+### 3.4 Optional settings
+
+Both off by default.
+
+```swift
+_ = cardPay.setResultAnimation(enabled: true)   // short success / failure animation (~2 s) before onDismiss
+_ = cardPay.setAutoClose(enabled: true)         // the SDK dismisses its controller right before onDismiss
+```
+
+`setAutoClose(enabled: true)` dismisses the controller only if you presented it directly with
+`present(_:animated:)`; then do **not** also dismiss it in `onDismiss`. In SwiftUI (`.sheet` / `.fullScreenCover`) or
+when embedded as a child, keep closing it yourself. (Pass `enabled:`; Kotlin default arguments are not exported to Swift.)
+
+### 3.5 Result URLs
+
+`setResultUrls(successUrl:failureUrl:)` values are **3-D Secure return markers**, not pages your customer sees.
+Which one loaded is **not** the result (the success URL also loads after a failed 3-D Secure); the callback is.
+You do not need to host anything there. Leave `setResultUrls` out to use the defaults
+(`https://edfapay.com/process-completed`, `https://edfapay.com/process-failed`).
+
+### 3.6 Order id
+
+`EdfaPgSaleOrder.id` is **your** order id. From 1.0.0-beta.4 it is sent unchanged and returned as `orderId` in the
+record (1.0.0-beta.3 and earlier replaced a non-UUID id with a random UUID). Use up to 50 characters of letters,
+digits, `-` and `_`, and a new id for every payment. No id of your own? Leave `id` out, read `order.id` and save it
+before paying.
+
+### 3.7 Pending payment after the app was closed
+
+If the app is closed or killed while a payment is open, the result callback never reaches your app, although the
+customer may have been charged. Call this **once at app start, after `initialize`**; it returns that result. It never
+sends a sale.
+
+```swift
+EdfaPgSdk.shared.checkPendingPayment(
+    onSuccess: { record in /* paid: same record as onTransactionSuccess */ },
+    onFailure: { value in  /* declined, or "Payment result unknown…": check on your server */ },
+    onNone:    { /* nothing pending */ }
+)
+```
+
+Exactly one of the three is called, on the main thread. A "Payment result unknown" failure keeps the record, so the
+next call tries again. Records older than 24 hours are dropped.
 
 ### Bypass the bundled card-input form
 
@@ -416,6 +537,9 @@ Task {
 
 All four return `nil` when the call fails or no row matches. The single-row helpers are equivalent to `getTransactions(filter: TransactionFilter(pageSize: 1, …)).content.first`.
 
+These helpers search the transaction list, which can lag a few seconds behind a payment that just finished and is
+rate-limited per API key: do not poll it. To confirm a card payment, use your server (§3.1). Read `paymentStatus`.
+
 ---
 
 ## 8. External payments (tabby / tamara / checkout / SADAD)
@@ -518,7 +642,7 @@ The SDK canonicalises per-provider aliases (tabby `sessionId` → `checkoutId`, 
 
 You are responsible for verifying the **final** status with one of the query helpers from [§7](#7-query-transactions) before fulfilling the order. Recommended pattern:
 
-- **tabby / tamara / hosted checkout** — after the `SFSafariViewController` / `WKWebView` dismisses (success URL, failure URL, or user-cancelled), call `getTransactionByOrderId(orderId:)` or `getTransactionById(id:)` and inspect `transactionStatus` / `paymentStatus`.
+- **tabby / tamara / hosted checkout** — after the `SFSafariViewController` / `WKWebView` dismisses (success URL, failure URL, or user-cancelled), call `getTransactionByOrderId(orderId:)` or `getTransactionById(id:)` and read `paymentStatus` (not `transactionStatus`).
 - **SADAD** — payment is asynchronous. Poll `getTransactionByOrderId(orderId:)` on a backoff (e.g. every 5–30 s while the app is in foreground), or rely on a server-side webhook and only re-query when your backend signals "ready". The bill is valid until `expireDate` (computed from `expiryInMinutes`; default 10 080 = 7 days).
 
 ```swift
@@ -526,10 +650,10 @@ Task {
     guard let tx = try await EdfaPgSdk.shared.getTransactionByOrderId(orderId: "ORDER-1234") else {
         return  // unknown — try again later
     }
-    switch (tx["transactionStatus"] as? String)?.uppercased() {
-    case "APPROVED", "SUCCESS", "SETTLED": fulfilOrder(tx)
-    case "DECLINED", "FAILED":              showFailure(tx)
-    default:                                break    // still pending — re-query later
+    switch (tx["paymentStatus"] as? String)?.uppercased() {
+    case "APPROVED":                                     fulfilOrder(tx)
+    case "DECLINED", "FAILED", "REJECTED", "CANCELLED":  showFailure(tx)
+    default:                                             break  // REDIRECT / PENDING / nil: re-query later
     }
 }
 ```
@@ -578,11 +702,12 @@ If you go headless (`EdfaPgSdk.shared.sale(...)` with your own card capture), **
 ### Storage on device
 
 - The SDK does not write card numbers, CVVs, or tokens to disk.
+- Between sending a payment and delivering its result, the SDK keeps one small record in `UserDefaults` (order id, transaction id, amount, currency, time; never card data) so `checkPendingPayment` can recover the result.
 - Your app is responsible for any persistence of `transactionId` / `recurringToken` (treat them as sensitive customer data — use Keychain).
 
 ### Strong customer authentication (SCA)
 
-3-D Secure 2 is automatic when the issuer requires it. The WebView is presented full-screen by the SDK; the final result returns through `onTransactionSuccess` / `onTransactionFailure`.
+3-D Secure 2 is automatic when the issuer requires it. The SDK shows the bank page with a close (✕) button; the final result returns through `onTransactionSuccess` / `onTransactionFailure` (see §3.1), closing it is a cancel.
 
 ### Responsible disclosure
 
@@ -643,6 +768,10 @@ do {
 
 `sale`, `applePay`, and `recurring` are **not idempotent** by default. Always pre-generate your `orderId`, and before retrying a timed-out sale call `EdfaPgSdk.shared.getTransactionByOrderId(orderId:)` to see if the gateway already booked the charge.
 
+For the bundled card checkout the SDK checks the order's status after a sale timeout and never sends a second sale
+in the same checkout. On "Payment result unknown" / "Payment status unknown", check the order on your server before
+a new payment, and use a new order id for it.
+
 ---
 
 ## 12. Test cards & sandbox
@@ -653,7 +782,7 @@ Use only in the staging environment supplied by EdfaPay support.
 |---|---|---|---|---|
 | Mastercard (3-DS frictionless) | `5123 4500 0000 0008` | `01 / 39` | `100` | Approved |
 | Visa (3-DS challenge) | `4111 1111 1111 1111` | `01 / 39` | `123` | Approved after challenge |
-| Decline | `4000 0000 0000 0002` | `01 / 39` | `123` | Declined by issuer |
+| Decline | `4000 0000 0000 0002` | `01 / 39` | `123` | Declined (`paymentStatus` `DECLINED`). 1.0.0-beta.3 reported it as a success. |
 
 For Apple Pay sandbox flows, follow Apple's **[Sandbox Testing](https://developer.apple.com/apple-pay/sandbox-testing/)** guide and use the sandbox test cards Apple issues to your sandbox iCloud account. EdfaPay merchant-id mapping is configured per-merchant in the staging dashboard.
 
@@ -670,6 +799,18 @@ The SDK follows **Semantic Versioning** (`MAJOR.MINOR.PATCH[-prerelease]`).
 | `PATCH` | Bug fixes, dependency bumps, redaction-rule tightening. |
 
 Every version ships as **two annotated tags** — `<version>` (release, dSYMs stripped) and `debug-<version>` (debug, full dSYMs). Pin to an exact tag in production; consumer `Package.resolved` files lock to a specific tag and tag rewrites would break reproducible builds.
+
+### Upgrading to 1.0.0-beta.4
+
+No method was removed or renamed; your app should build unchanged. Check these:
+
+1. **Minimum iOS is now 14.0** (was 13.0). Set `platforms: [.iOS(.v14)]`.
+2. **Callback values are plain Swift types.** `onTransactionSuccess` / `onTransactionFailure` give a `[String: Any]` or a `String`, not a Kotlin `JsonElement` (§3.1).
+3. **Success means `paymentStatus == "APPROVED"`.** Declined payments, including a failed 3-D Secure, are reported as failures. Do not compare failure message text.
+4. **One result per payment.** No result callback (only `onDismiss`) means not confirmed: check the order on your server.
+5. **You still close the screen in `onDismiss`.** The card form does not come back after a result.
+6. **Your order id is sent unchanged** and returned as `orderId` (§3.6).
+7. **New, optional:** `setResultAnimation`, `setAutoClose`, `checkPendingPayment`, and a close (✕) button on the card sheet and the 3-D Secure page.
 
 Read the [GitHub release notes](https://github.com/edfapay/edfapay-spm-distribution/releases) before upgrading across a `MAJOR` boundary.
 
