@@ -4,14 +4,14 @@ import PackageDescription
 
 let package = Package(
     name: "edfapay_pg_sdk",
-    platforms: [.iOS(.v13)],
+    platforms: [.iOS(.v14)],
     products: [
         .library(name: "edfapay_pg_sdk", targets: ["edfapay_pg_sdk"])
     ],
     targets: [
         .binaryTarget(
             name: "edfapay_pg_sdk",
-            path: "edfapay_pg_sdk.release.xcframework.zip"
+            path: "edfapay_pg_sdk.debug.xcframework.zip"
         )
     ]
 )
